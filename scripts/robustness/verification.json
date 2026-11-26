@@ -1,9 +1,9 @@
 {
   "status": "PASS_PACKAGE_CHECKS",
   "date": "2026-11-26",
-  "revision": "compact_storage",
+  "revision": "compact_storage_and_shared_gpu_admission",
   "previous_release_commit": "25cf26a175747e3ac8b25832756704be57492fcf",
-  "unit_tests": 25,
+  "unit_tests": 33,
   "shell_syntax": "PASS",
   "ruff_lint_and_format": "PASS",
   "detector_optimizer_steps_run_locally": 0,
@@ -161,5 +161,27 @@
     "initial_reserve_gb": 15,
     "hard_cap": false,
     "limitation": "Full training has not run. Compression and predictions vary; temporary files are included in the planning reserve, not measured as a complete installation peak."
+  },
+  "gpu_admission": {
+    "status": "PASS",
+    "tests": 8,
+    "mode": "Mocked CUDA memory/device APIs; no GPU training",
+    "covered": [
+      "3.93-to-6.1 GiB automatic wait and proceed",
+      "New-run GPU reselection including stale failed-start lock",
+      "Frozen GPU identity and visibility preserved",
+      "CPU prepare-only root can select its first GPU",
+      "Stop interrupts wait before writing device lock",
+      "Unavailable CUDA or insufficient total capacity fails clearly",
+      "CUDA operation failure does not create lock",
+      "Changed frozen source fails before waiting"
+    ],
+    "poll_seconds": 30,
+    "stop_check_seconds": 1,
+    "free_memory_reserve_gib": 6,
+    "reserve_is_measured_training_peak": false,
+    "shared_user_server_validation": "NOT_RUN; user screenshot shows19701/24564MiB occupied by existing workloads",
+    "training_protocol_changed": false,
+    "other_gpu_processes_modified": false
   }
 }

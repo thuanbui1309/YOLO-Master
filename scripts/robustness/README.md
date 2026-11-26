@@ -6,13 +6,24 @@ cd YOLO-Master
 bash run_robustness.sh
 ```
 
-Chạy trên Linux x86_64 có NVIDIA driver hoạt động, ít nhất 6 GiB VRAM trống
+Chạy trên Linux x86_64 có NVIDIA driver hoạt động, GPU có ít nhất 6 GiB VRAM
 (khuyến nghị GPU 12 GiB trở lên), Internet và khoảng 15 GB đĩa trống cho setup/lượt chạy mới.
 GB ở đây là 10^9 byte; log hiển thị dung lượng đã dùng, còn trống và phần dự phòng còn cần.
 Git, Bash, curl, tar và util-linux/flock là các công cụ hệ thống cần có.
 Không cần Conda, Python, CUDA toolkit hoặc cài package thủ công; không dùng sudo.
-Script dùng một GPU có nhiều VRAM trống nhất trong `CUDA_VISIBLE_DEVICES`.
-Không thay đổi hoặc dừng job khác trên server.
+Lần chạy mới chọn GPU có nhiều VRAM trống nhất trong `CUDA_VISIBLE_DEVICES`.
+Khi chưa đủ **6 GiB VRAM trống**, worker hiện `[WAIT_GPU]` cùng tên GPU, VRAM
+trống/tổng và tự kiểm tra lại mỗi 30 giây. Đủ trống thì tự tiếp tục; vẫn có thể
+ngắt SSH hoặc `Ctrl-C` phần xem log. Đây là mức dự phòng vào chạy, chưa phải peak
+training đã đo và không bảo đảm tránh OOM nếu job khác dùng thêm VRAM sau đó.
+GPU tổng dung lượng dưới ngưỡng sẽ được báo lỗi rõ, không chờ vô hạn.
+Không thay đổi hoặc dừng job khác trên server. Run đã bắt đầu giữ đúng GPU/UUID
+khi resume; lần thất bại trước khi tạo protocol/results được chọn GPU lại.
+
+Nếu gặp lỗi cũ `Need at least 6 GiB free GPU memory`, cập nhật bằng
+`git pull --ff-only` rồi `bash run_robustness.sh`. Environment đã cài được dùng
+lại. Không phải xóa `device-lock.json` thủ công. Khi còn `[WAIT_GPU]`, thí nghiệm
+**chưa bắt đầu** và chỉ tự tiếp tục khi VRAM đạt ngưỡng.
 
 Bản compact ước tính **12–14 GB** cho toàn bộ lượt chạy, dự phòng 15 GB:
 
@@ -50,7 +61,7 @@ Checkpoint contributor C05 được tải từ publisher; không chứa weights 
 Không thực thi pickle/model object tải từ bên ngoài.
 
 **Worker chạy nền và tiếp tục khi ngắt SSH.** Terminal tự bám log có màu:
-`SETUP → DATA → PREFLIGHT → EVAL → ARM → TRAIN → CHECKPOINT → DONE`.
+`SETUP → WAIT_GPU (nếu thiếu VRAM) → PREFLIGHT → DATA → EVAL → ARM → TRAIN → CHECKPOINT → DONE`.
 `Ctrl-C` chỉ ngắt phần xem log. Chạy lại đúng lệnh để nối vào worker hoặc resume
 checkpoint nếu job đã dừng. Không cần activate environment.
 
@@ -61,7 +72,8 @@ bash run_robustness.sh --status
 bash run_robustness.sh --stop
 ```
 
-`--stop` yêu cầu lưu checkpoint sau optimizer update hiện tại rồi dừng. Mất điện/
+`--stop` dừng bước chờ GPU trong khoảng một giây; khi đang train, yêu cầu lưu
+checkpoint sau optimizer update hiện tại rồi dừng. Mất điện/
 kill cưỡng bức có thể mất tối đa 24 update kể từ checkpoint định kỳ; chạy lại tự
 resume. Checkpoint giữ model, optimizer, RNG, epoch và vị trí dữ liệu. Nguồn code,
 protocol, dataset và evaluation identity được kiểm tra khi dùng lại kết quả.
@@ -187,7 +199,7 @@ không kết luận A* từ một seed hoặc một threat model. Hướng khôn
 
 ```bash
 bash scripts/robustness/bootstrap.sh --bootstrap-only
-.robustness/venv/bin/python -m unittest scripts.robustness.test_assets scripts.robustness.test_runtime scripts.robustness.test_launcher scripts.robustness.test_bootstrap scripts.robustness.test_storage -v
+.robustness/venv/bin/python -m unittest scripts.robustness.test_assets scripts.robustness.test_runtime scripts.robustness.test_launcher scripts.robustness.test_bootstrap scripts.robustness.test_storage scripts.robustness.test_gpu -v
 .robustness/venv/bin/python -m scripts.robustness.run --self-test --root /tmp/robustness-selftest
 ```
 

@@ -128,6 +128,64 @@ def source_fingerprint():
     return {str(p.relative_to(REPO)): digest(p) for p in paths}
 
 
+def wait_for_gpu(root, emit):
+    """Wait for the existing admission reserve without changing the experiment."""
+    if not torch.cuda.is_available() or torch.cuda.device_count() == 0:
+        raise RuntimeError("CUDA unavailable. This server experiment requires a working NVIDIA driver/GPU.")
+    required = 6 * 1024**3
+    visible = os.environ.get("CUDA_VISIBLE_DEVICES", "all")
+    lock_path = root / "device-lock.json"
+    has_results = any((root / "results").rglob("identity.json")) or any((root / "results").rglob("*.pt"))
+    if has_results and not lock_path.exists():
+        raise RuntimeError("Existing results are missing their GPU identity lock; refusing to change devices.")
+    # --prepare-only freezes sources on CPU but has no GPU identity yet. With
+    # no evaluation/checkpoint to preserve, its first GPU selection is valid.
+    established = has_results or ((root / "protocol-lock.json").exists() and lock_path.exists())
+    selected = None
+    if established:
+        selected = json.loads(lock_path.read_text())
+        if selected["visible_devices"] != visible:
+            raise RuntimeError("CUDA_VISIBLE_DEVICES changed since the frozen run")
+        device_id = selected["index"]
+        if not 0 <= device_id < torch.cuda.device_count():
+            raise RuntimeError("Previously selected GPU is unavailable")
+        properties = torch.cuda.get_device_properties(device_id)
+        if selected["uuid"] != str(getattr(properties, "uuid", properties.name)):
+            raise RuntimeError("Selected GPU identity changed")
+    # Old versions wrote this lock even when startup failed. Without a frozen
+    # protocol/evaluation/checkpoint it is provisional and may be reselected.
+    indices = [selected["index"]] if selected is not None else list(range(torch.cuda.device_count()))
+    while True:
+        check_stop()
+        candidates = []
+        for index in indices:
+            free, total = torch.cuda.mem_get_info(index)
+            candidates.append((free, index, total))
+        eligible = [entry for entry in candidates if entry[2] >= required]
+        if not eligible:
+            raise RuntimeError("Visible GPU capacity is below the configured 6 GiB reserve; use a larger GPU.")
+        free, device_id, total = max(eligible)
+        properties = torch.cuda.get_device_properties(device_id)
+        fields = {
+            "gpu_index": device_id,
+            "gpu_name": properties.name,
+            "free_gib": round(free / 1024**3, 2),
+            "total_gib": round(total / 1024**3, 2),
+            "required_free_gib": 6,
+        }
+        if free >= required:
+            emit("GPU", "GPU has the configured free-memory reserve", **fields)
+            return {
+                "index": device_id,
+                "visible_devices": visible,
+                "uuid": str(getattr(properties, "uuid", properties.name)),
+            }
+        emit("WAIT_GPU", "Waiting for free VRAM; automatic retry in 30 seconds", **fields)
+        for _ in range(30):
+            check_stop()
+            time.sleep(1)
+
+
 def preflight(root, emit, cpu=False):
     torch.set_num_threads(min(4, os.cpu_count() or 1))
     torch.backends.cuda.matmul.allow_tf32 = False
@@ -136,39 +194,19 @@ def preflight(root, emit, cpu=False):
     torch.backends.cudnn.deterministic = True
     torch.use_deterministic_algorithms(True)
     if not cpu:
-        if not torch.cuda.is_available():
-            raise RuntimeError("CUDA unavailable. This server experiment requires a working NVIDIA driver/GPU.")
-        # Respect CUDA_VISIBLE_DEVICES. Choose the freest visible device, never alter other jobs.
-        lock_path = root / "device-lock.json"
-        visible = os.environ.get("CUDA_VISIBLE_DEVICES", "all")
-        if lock_path.exists():
-            selected = json.loads(lock_path.read_text())
-            assert selected["visible_devices"] == visible, "CUDA_VISIBLE_DEVICES changed since the frozen run"
-            device_id = selected["index"]
-            assert device_id < torch.cuda.device_count(), "Previously selected GPU is unavailable"
-            properties = torch.cuda.get_device_properties(device_id)
-            assert selected["uuid"] == str(getattr(properties, "uuid", properties.name)), (
-                "Selected GPU identity changed"
-            )
-            free = torch.cuda.mem_get_info(device_id)[0]
-        else:
-            candidates = [(torch.cuda.mem_get_info(i)[0], i) for i in range(torch.cuda.device_count())]
-            free, device_id = max(candidates)
-            properties = torch.cuda.get_device_properties(device_id)
-            atomic_json(
-                lock_path,
-                {
-                    "index": device_id,
-                    "visible_devices": visible,
-                    "uuid": str(getattr(properties, "uuid", properties.name)),
-                },
-            )
-        if free < 6 * 1024**3:
-            raise RuntimeError(f"Need at least 6 GiB free GPU memory; available {free / 1024**3:.2f} GiB.")
-        torch.cuda.set_device(device_id)
+        # Reject changed experiment code before an indefinite resource wait.
+        protocol_path = root / "protocol-lock.json"
+        if protocol_path.exists():
+            previous = json.loads(protocol_path.read_text())
+            cfg = json.loads(Path(__file__).with_name("protocol.json").read_text())
+            if previous != {"protocol": cfg, "sources": source_fingerprint()}:
+                raise RuntimeError("Frozen sources/protocol changed. Preserve old run; use its original checkout.")
+        selected = wait_for_gpu(root, emit)
+        torch.cuda.set_device(selected["index"])
         x = torch.ones(8, 8, device="cuda")
         assert float((x @ x).sum()) == 512
         torch.cuda.synchronize()
+        atomic_json(root / "device-lock.json", selected)
     import cv2
     import torchvision
 

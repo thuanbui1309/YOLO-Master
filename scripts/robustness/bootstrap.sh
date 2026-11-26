@@ -64,7 +64,7 @@ marker="$runtime/dependencies.sha256"
   mv -- "$marker.pending" "$marker"
 cd -- "$repo"
 "$uv" pip check --python "$venv/bin/python"
-log PREFLIGHT 'Checking CUDA operation, OpenCV, torchvision and checkout import'
+log PREFLIGHT 'Checking CUDA availability, OpenCV, torchvision and checkout import'
 "$venv/bin/python" - <<'PY'
 from pathlib import Path
 import importlib.metadata as md
@@ -75,14 +75,19 @@ assert str(torchvision.__version__) == '0.26.0+cu128'
 assert numpy.__version__ == '1.26.4'
 assert Path(ultralytics.__file__).resolve().is_relative_to(Path.cwd())
 assert torch.cuda.is_available(), 'CUDA unavailable with the installed NVIDIA driver'
-device = max(range(torch.cuda.device_count()), key=lambda i: torch.cuda.mem_get_info(i)[0])
-torch.cuda.set_device(device)
-x = torch.ones((8, 8), device='cuda')
-assert (x @ x).sum().item() == 512
-print('[PREFLIGHT] Runtime imports and CUDA operation PASS', flush=True)
+print('[PREFLIGHT] Runtime imports and CUDA availability PASS; free VRAM is checked before execution', flush=True)
 PY
 if [[ ${1:-} == --bootstrap-only ]]; then
-  log DONE 'Bootstrap verified; no training requested.'
+  "$venv/bin/python" - <<'PY'
+from pathlib import Path
+from scripts.robustness.run import Observer, preflight, request_stop
+import signal
+signal.signal(signal.SIGTERM, request_stop)
+signal.signal(signal.SIGINT, request_stop)
+root = Path('.robustness').resolve()
+preflight(root, Observer(root))
+PY
+  log DONE 'Bootstrap and CUDA operation verified; no training requested.'
 else
   log START 'Handing over to resumable server experiment'
   exec "$venv/bin/python" -u -m scripts.robustness.run --root "$runtime"
