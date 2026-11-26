@@ -1,7 +1,7 @@
 {
   "status": "PASS_PACKAGE_CHECKS",
   "date": "2026-11-26",
-  "revision": "compact_storage_and_shared_gpu_admission",
+  "revision": "prepared_run_disk_resume",
   "previous_release_commit": "25cf26a175747e3ac8b25832756704be57492fcf",
   "unit_tests": 33,
   "shell_syntax": "PASS",
@@ -183,5 +183,17 @@
     "shared_user_server_validation": "NOT_RUN; user screenshot shows19701/24564MiB occupied by existing workloads",
     "training_protocol_changed": false,
     "other_gpu_processes_modified": false
+  },
+  "last_full_unit_suite_commit": "2a7f3e1794eef222668de2ddd2a7959108d62a05",
+  "resume_disk_gate": {
+    "status": "PASS",
+    "frozen_source_files": 873,
+    "before_after_exact": true,
+    "manifest_sha256": "98f2c9467883b957d8e9d9af0bb73b27a0c67cd6d0dd7a992c59805666ada833",
+    "compatible_run_commit": "2a7f3e1794eef222668de2ddd2a7959108d62a05",
+    "resume_disk_scenarios": 12,
+    "existing_bootstrap_scenarios": 6,
+    "server_execution": "NOT_RUN",
+    "training_run_locally": false
   }
 }

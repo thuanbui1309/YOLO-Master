@@ -17,17 +17,41 @@ for command in curl tar sha256sum flock setsid git df du awk; do command -v "$co
 command -v nvidia-smi >/dev/null || fail 'NVIDIA driver/nvidia-smi missing. Ask the server administrator to install the GPU driver.'
 nvidia-smi -L || fail 'NVIDIA driver cannot access a GPU.'
 free_kb=$(df -Pk "$runtime" | awk 'NR==2 {print $4}')
-# Reserve the remaining part of a 15 GB total estimate, not another full
-# installation on resume. du counts cache/venv hardlinks only once.
+# du counts cache/venv hardlinks once. The full-run estimate is a setup
+# reserve, not a measured requirement for a run with its assets already cached.
 used_kb=$(du -sk "$runtime" | awk '{print $1}')
-needed_kb=$((14648438 - used_kb))
+estimated_kb=$((14648438 - used_kb))
+[[ "$estimated_kb" -ge 0 ]] || estimated_kb=0
+needed_kb=$estimated_kb
 [[ "$needed_kb" -ge 1048576 ]] || needed_kb=1048576
+prepared=true
+for cached in assets.json C05-tensors-only.pt downloads/baseline_sparse_4-2.pt \
+  downloads/VisDrone2019-DET-train.zip downloads/VisDrone2019-DET-val.zip dependencies.sha256; do
+  [[ -s "$runtime/$cached" ]] || prepared=false
+done
+[[ -x "$runtime/venv/bin/python" ]] || prepared=false
+if [[ "$prepared" == true ]]; then
+  current_lock_hash=$(sha256sum "$repo/scripts/robustness/requirements.lock" | cut -d' ' -f1)
+  [[ $(cat "$runtime/dependencies.sha256") == "$current_lock_hash" ]] || prepared=false
+fi
+# Keep the existing 1 GiB working floor for atomic checkpoint/report writes.
+# Cached setup is verified again by the Python runner before training resumes.
+[[ "$prepared" != true ]] || needed_kb=1048576
 free_gb=$(awk -v k="$free_kb" 'BEGIN {printf "%.2f", k*1024/1000000000}')
 used_gb=$(awk -v k="$used_kb" 'BEGIN {printf "%.2f", k*1024/1000000000}')
 needed_gb=$(awk -v k="$needed_kb" 'BEGIN {printf "%.2f", k*1024/1000000000}')
-log DISK "Used $used_gb GB; free $free_gb GB; remaining reserve $needed_gb GB (15 GB total estimate)."
+estimated_gb=$(awk -v k="$estimated_kb" 'BEGIN {printf "%.2f", k*1024/1000000000}')
+log DISK "Used $used_gb GB; free $free_gb GB; estimated remaining $estimated_gb GB (15 GB total estimate)."
 log DISK 'Compact mode: shared wheels, ZIP-backed images, lossless attack archives.'
-[[ "$free_kb" -ge "$needed_kb" ]] || fail "Need $needed_gb GB more free space for the remaining setup/run estimate; found $free_gb GB."
+if [[ "$prepared" == true ]]; then
+  log DISK "Prepared-run resume: require $needed_gb GB free working space; the full-run estimate is advisory."
+  [[ "$free_kb" -ge "$needed_kb" ]] || fail "Need at least $needed_gb GB free working space to resume; found $free_gb GB."
+  if [[ "$free_kb" -lt "$estimated_kb" ]]; then
+    log WARN 'Free disk is below the full-run estimate. Resuming cached work; completion still depends on available disk.'
+  fi
+else
+  [[ "$free_kb" -ge "$needed_kb" ]] || fail "Need $needed_gb GB more free space for the remaining setup/run estimate; found $free_gb GB."
+fi
 uv="$runtime/tools/uv"
 if [[ ! -x "$uv" ]] || [[ $("$uv" --version) != 'uv 0.9.26'* ]]; then
   log SETUP 'Downloading pinned uv 0.9.26 (no sudo, no shell-profile edits)'

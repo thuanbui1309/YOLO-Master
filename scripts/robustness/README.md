@@ -40,8 +40,19 @@ nén **lossless**, không đổi FP32, dataset, epoch hoặc attack. Cache packa
 cố định cùng `.robustness/` để hardlink với environment. Dự toán toàn lượt chạy
 chưa được đo sau training; tỷ lệ nén phụ thuộc tensor nên **15 GB không phải
 trần cứng**. Server còn 46 GB phù hợp dự toán. `[DISK]` cập nhật dung lượng thực
-sau chuẩn bị dữ liệu và sau từng nhánh. Resume tính phần còn thiếu của dự phòng
-15 GB, tối thiểu 1 GiB trống cho ghi file, thay vì đòi lại toàn bộ dung lượng.
+sau chuẩn bị dữ liệu và sau từng nhánh.
+
+Khi environment, checkpoint và toàn bộ source data đã có, **resume chỉ giữ ngưỡng
+1 GiB trống cho ghi file**; phần còn lại của dự toán 15 GB là cảnh báo, không chặn
+resume. Đây là dung lượng làm việc tối thiểu, không bảo đảm đủ cho toàn bộ phần
+thí nghiệm còn lại. Python vẫn kiểm tra integrity các assets trước khi chạy.
+Nếu setup chưa đủ hoặc dependency lock thay đổi, kiểm tra dự phòng setup vẫn áp dụng.
+
+Với lỗi `Used 10.38 GB; free 4.45 GB; remaining reserve 4.62 GB`, chạy
+`git pull --ff-only` rồi `bash run_robustness.sh`. Bản sửa disk gate này chỉ đổi
+bootstrap/tài liệu/fixture shell; giữ nguyên toàn bộ nguồn được khóa trong run
+`2a7f3e1`, nên checkpoint và kết quả đã hoàn tất được tiếp tục dùng. Không xóa
+`.robustness`. Job khác vẫn có thể chiếm thêm đĩa hoặc VRAM trong lúc chạy.
 
 Nếu lần chạy trước dừng ngay ở thông báo thiếu 50 GiB, cập nhật tại checkout cũ:
 
@@ -199,6 +210,7 @@ không kết luận A* từ một seed hoặc một threat model. Hướng khôn
 
 ```bash
 bash scripts/robustness/bootstrap.sh --bootstrap-only
+bash scripts/robustness/test_disk_resume.sh
 .robustness/venv/bin/python -m unittest scripts.robustness.test_assets scripts.robustness.test_runtime scripts.robustness.test_launcher scripts.robustness.test_bootstrap scripts.robustness.test_storage scripts.robustness.test_gpu -v
 .robustness/venv/bin/python -m scripts.robustness.run --self-test --root /tmp/robustness-selftest
 ```
