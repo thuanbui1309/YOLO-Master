@@ -8,6 +8,7 @@ import io
 import json
 import math
 import os
+import shutil
 import signal
 import subprocess
 import tarfile
@@ -35,6 +36,7 @@ from .modeling import (
     sample,
     seed_for,
 )
+from .storage import load_reference, save_adversarial
 
 STOP = False
 
@@ -99,6 +101,17 @@ class Observer:
         color = "\033[31;1m" if stage in ("FAILED", "STOPPED") else "\033[32;1m" if stage == "DONE" else "\033[36;1m"
         details = " ".join(f"{k}={v}" for k, v in fields.items() if isinstance(v, (str, int, float)))
         print(f"{color}[{stage}]\033[0m {message} {details}", flush=True)
+
+
+def disk_status(root, emit):
+    # GNU du counts shared cache/environment hardlinks once within this tree.
+    used_kb = int(subprocess.check_output(["du", "-sk", str(root)], text=True).split()[0])
+    emit(
+        "DISK",
+        "Runtime storage; shared hardlinks counted once",
+        used_gb=round(used_kb * 1024 / 1e9, 3),
+        free_gb=round(shutil.disk_usage(root).free / 1e9, 3),
+    )
 
 
 def check_stop():
@@ -186,7 +199,7 @@ def evaluate(model, rows, folder, cfg, emit, attack="clean", steps=0, starts=1, 
     identity = {
         "model_state_sha256": state_digest(model),
         "rows": [r["id"] for r in rows],
-        "cache_hashes": [digest(r["cache"]) for r in rows],
+        "input_hashes": [r["input_sha256"] if "input_sha256" in r else digest(r["cache"]) for r in rows],
         "protocol": cfg,
         "attack": attack,
         "steps": steps,
@@ -231,7 +244,13 @@ def evaluate(model, rows, folder, cfg, emit, attack="clean", steps=0, starts=1, 
             )
             with torch.no_grad():
                 decoded, _ = model(z)
-            save_tensor(folder / "adversarial" / (row["id"] + ".pt"), z.cpu())
+            attack_meta["tensor_storage"] = save_adversarial(
+                folder / "adversarial" / (row["id"] + ".npz"), z.detach().cpu().numpy(), load_reference(row)
+            )
+            attack_meta["tensor_storage"]["reference_normalization"] = "uint8-float32-div255-cpu"
+            attack_meta["tensor_storage"]["attack_clean_sha256"] = hashlib.sha256(
+                x.detach().cpu().numpy().tobytes()
+            ).hexdigest()
         predictions = {str(cap): postprocess(decoded, row["prep"], cap) for cap in (300, 500)}
         atomic_json(path, {"id": row["id"], "predictions": predictions, "attack": attack_meta})
         if ordinal % 4 == 0 or ordinal == 1 or ordinal == len(rows):
@@ -793,6 +812,7 @@ def main():
             emit("DONE", "Assets prepared; no training executed")
             return
         write_report(root, cfg)
+        disk_status(root, emit)
         emit(
             "PROTOCOL",
             "Four matched arms, ten epochs; final checkpoints fixed in advance",
@@ -812,6 +832,7 @@ def main():
             del model
             torch.cuda.empty_cache()
             bundle(root)
+            disk_status(root, emit)
         emit(
             "DONE",
             "All scheduled experiments completed; inspect report.html and return results-bundle.tar.gz",

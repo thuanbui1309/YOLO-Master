@@ -1,71 +1,41 @@
 {
   "status": "PASS_PACKAGE_CHECKS",
   "date": "2026-11-26",
-  "unit_tests": 17,
-  "clean_checkout_tests": 17,
+  "revision": "compact_storage",
+  "previous_release_commit": "25cf26a175747e3ac8b25832756704be57492fcf",
+  "unit_tests": 25,
+  "shell_syntax": "PASS",
+  "ruff_lint_and_format": "PASS",
   "detector_optimizer_steps_run_locally": 0,
   "full_server_experiment": "NOT_RUN",
-  "bootstrap": "PASS isolated Python3.11.14, 54 hash-pinned packages, dependency check and CUDA operation; reused verified Torch cache after network timeout",
-  "launcher": "PASS detach, reconnect, duplicate prevention, process-group stop, lock release, restart",
+  "bootstrap": {
+    "disk_gate_scenarios_passed": 6,
+    "scenarios": "Fresh46GB and15.1GB accepted;14GB rejected; partial-install resumes accepted; less than1GiB rejected.",
+    "compatible_pinned_packages": 54,
+    "cache_mode": "hardlink, cache forced inside runtime on the same filesystem",
+    "new_environment_physical_bytes_after_checks": 7445442560,
+    "environment_files_at_least_1MiB": 101,
+    "large_files_shared_by_hardlink": 100,
+    "large_file_bytes_shared_by_hardlink": 7125418693,
+    "managed_python_physical_bytes": 102285312,
+    "full_fresh_install_on_user_server": "NOT_RUN"
+  },
   "assets": {
-    "full_prepare": "PASS",
-    "train_summary": {
-      "images": 6469,
-      "objects": 343166,
-      "skipped": [
-        {
-          "id": "0000239_06950_d_0000018",
-          "reason": "duplicate_training_image"
-        },
-        {
-          "id": "9999950_00000_d_10000080",
-          "reason": "duplicate_training_image"
-        }
-      ],
-      "box_adjustments": [
-        {
-          "id": "9999985_00000_d_0000020",
-          "line": 12,
-          "values": [
-            611,
-            158,
-            4,
-            0,
-            1,
-            4,
-            0,
-            0
-          ],
-          "action": "exclude_zero_area_after_clip"
-        }
-      ],
-      "overlap_checks": [
-        "id",
-        "byte_sha256",
-        "decoded_RGB_sha256"
-      ]
+    "status": "PASS",
+    "local_training": false,
+    "splits": {
+      "train": {
+        "all_input_hashes_and_targets_exact": 6469,
+        "direct_zip_loader_samples_exact": 175
+      },
+      "val": {
+        "all_input_hashes_and_targets_exact": 548,
+        "direct_zip_loader_samples_exact": 15
+      }
     },
-    "val_summary": {
-      "images": 548,
-      "objects": 38759,
-      "skipped": [],
-      "box_adjustments": [],
-      "overlap_checks": [
-        "id",
-        "byte_sha256",
-        "decoded_RGB_sha256"
-      ]
-    },
-    "train_cache_exact": 6469,
-    "train_targets_exact": 6469,
-    "validation_gt_exact": 548,
-    "validation_cache_samples_exact": 55,
-    "cache_resume_all_validation": 548,
-    "cache_metadata_and_pixels_repair": 2,
-    "checkpoint_canonical_state_sha256": "2d64714bd3caa94b3e4224a24b4d942d9a2df107e7b650edab60900f1e020e18",
-    "unit_tests": 10,
-    "training_run": false,
-    "device": "CPU"
+    "npy_files_created": 0,
+    "metadata_bytes": 106457943,
+    "source_archives_bytes": 1631514362
   },
   "real_checkpoint_cpu_integration": {
     "status": "PASS",
@@ -159,5 +129,37 @@
       ]
     },
     "initial_output_exact": true
+  },
+  "real_evaluation_codec_resume": {
+    "status": "PASS",
+    "lossless_artifact_and_resume": true,
+    "local_training": false
+  },
+  "adversarial_storage": {
+    "reference_normalization": "CPU NumPy float32(uint8) / float32(255), encoding reference only; actual attack input unchanged",
+    "count": 128,
+    "all_bitwise_exact": true,
+    "raw_bytes": 629414144,
+    "compressed_bytes": 146140846,
+    "mean_bytes": 1141725.359375,
+    "max_bytes": 1409527,
+    "min_bytes": 953789,
+    "elapsed_seconds": 45.1793907579995,
+    "mean_codec_save_load_seconds": 0.3265808424999648,
+    "ratio": 0.23218551313648267,
+    "scheduled_artifacts": 1440,
+    "projected_bytes_from_observed_mean": 1644084518,
+    "projected_bytes_from_observed_max": 2029718880,
+    "projection_note": "Empirical storage estimate, not an upper bound for future attacks."
+  },
+  "cuda_to_cpu_decode": "PASS actual CUDA float32 normalization differing from CPU reference; exact reconstruction; model input unchanged",
+  "total_disk_budget": {
+    "estimated_gb": [
+      12,
+      14
+    ],
+    "initial_reserve_gb": 15,
+    "hard_cap": false,
+    "limitation": "Full training has not run. Compression and predictions vary; temporary files are included in the planning reserve, not measured as a complete installation peak."
   }
 }

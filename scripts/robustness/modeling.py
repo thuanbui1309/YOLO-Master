@@ -7,7 +7,6 @@ import math
 from pathlib import Path
 from types import SimpleNamespace
 
-import numpy as np
 import torch
 from torch import nn
 from torch.nn import functional as F
@@ -17,6 +16,8 @@ from ultralytics.nn.tasks import DetectionModel
 from ultralytics.utils import LOGGER
 from ultralytics.utils.loss import v8DetectionLoss
 from ultralytics.utils.nms import non_max_suppression
+
+from .storage import load_input
 
 REPO = Path(__file__).resolve().parents[2]
 LAYERS = (3, 6, 9, 12)
@@ -111,7 +112,7 @@ def build(checkpoint, arm, cfg, device="cuda"):
 
 
 def sample(row, device):
-    x = torch.from_numpy(np.load(row["cache"], allow_pickle=False)).to(device).float().unsqueeze(0) / 255
+    x = torch.from_numpy(load_input(row)).to(device).float().unsqueeze(0) / 255
     labels = torch.tensor(row["target_padded"], dtype=torch.float32, device=device).reshape(-1, 5)
     batch = {
         "cls": labels[:, :1],

@@ -7,11 +7,41 @@ bash run_robustness.sh
 ```
 
 Chạy trên Linux x86_64 có NVIDIA driver hoạt động, ít nhất 6 GiB VRAM trống
-(khuyến nghị GPU 12 GiB trở lên), Internet và ít nhất 50 GiB đĩa trống lúc setup.
+(khuyến nghị GPU 12 GiB trở lên), Internet và khoảng 15 GB đĩa trống cho setup/lượt chạy mới.
+GB ở đây là 10^9 byte; log hiển thị dung lượng đã dùng, còn trống và phần dự phòng còn cần.
 Git, Bash, curl, tar và util-linux/flock là các công cụ hệ thống cần có.
 Không cần Conda, Python, CUDA toolkit hoặc cài package thủ công; không dùng sudo.
 Script dùng một GPU có nhiều VRAM trống nhất trong `CUDA_VISIBLE_DEVICES`.
 Không thay đổi hoặc dừng job khác trên server.
+
+Bản compact ước tính **12–14 GB** cho toàn bộ lượt chạy, dự phòng 15 GB:
+
+| Thành phần | Dung lượng |
+|---|---:|
+| Environment CUDA/PyTorch | khoảng 7,4 GB; cache và venv dùng chung inode |
+| ZIP VisDrone train + val | 1,632 GB, giữ nguyên archive |
+| Adversarial tensors | khoảng 1,64–2,03 GB theo 128 mẫu đã đo, cho 1.440 ảnh theo lịch |
+| Python, metadata, checkpoint, predictions, log, bundle và file tạm | phần dự phòng còn lại |
+
+Không tạo thêm 8,62 GB cache ảnh NPY: ảnh được đọc trực tiếp từ ZIP, resize/pad
+trong RAM bằng cùng phép xử lý và kiểm tra hash đầu vào. Tensor tấn công được
+nén **lossless**, không đổi FP32, dataset, epoch hoặc attack. Cache package được
+cố định cùng `.robustness/` để hardlink với environment. Dự toán toàn lượt chạy
+chưa được đo sau training; tỷ lệ nén phụ thuộc tensor nên **15 GB không phải
+trần cứng**. Server còn 46 GB phù hợp dự toán. `[DISK]` cập nhật dung lượng thực
+sau chuẩn bị dữ liệu và sau từng nhánh. Resume tính phần còn thiếu của dự phòng
+15 GB, tối thiểu 1 GiB trống cho ghi file, thay vì đòi lại toàn bộ dung lượng.
+
+Nếu lần chạy trước dừng ngay ở thông báo thiếu 50 GiB, cập nhật tại checkout cũ:
+
+```bash
+git pull --ff-only
+bash run_robustness.sh
+```
+
+Không cần xóa dữ liệu hoặc cài lại thủ công. Với run đã bắt đầu bằng phiên bản
+cũ, giữ checkout cũ để source lock bảo vệ kết quả; bản compact không xóa cache
+hay chuyển đổi checkpoint/results cũ tự động.
 
 Script tự tạo Python 3.11.14 và environment riêng, cài dependency pin phiên bản/hash,
 tải checkpoint và VisDrone theo SHA256, chuyển checkpoint an toàn sang tensor-only,
@@ -125,6 +155,21 @@ Mọi file nằm trong `.robustness/` (tự loại khỏi Git):
 | `environment.json`, `protocol-lock.json`, `assets.json` | Nguồn code, phiên bản, protocol và provenance |
 | `results-bundle.tar.gz` | Gói log/metrics/trajectories/báo cáo để gửi lại cùng phân tích |
 
+Adversarial tensors nằm trong `adversarial/<image-id>.npz`. Để đọc lại đúng từng
+bit, dùng reference CPU chuẩn của codec; model/attack vẫn dùng normalization
+CUDA ban đầu. Hai phép chia FP32 CPU/CUDA có thể lệch 1 ULP nên không tự thay
+reference bằng tensor chuẩn hóa trên thiết bị khác:
+
+```python
+from scripts.robustness.storage import load_reference, load_adversarial
+
+# row là bản ghi của ảnh tương ứng trong assets.json; path trỏ tới file .npz.
+z_numpy = load_adversarial(path, load_reference(row))
+```
+
+Hash reference, hash tensor tấn công và hash clean input CUDA thực tế được ghi
+trong metadata. Reference chỉ dùng để giải nén, không đưa vào model thay ảnh gốc.
+
 Bundle không gồm dataset, environment, model weights hoặc adversarial tensors lớn;
 những file này vẫn giữ trên server. Bundle được sinh sau từng nhánh và khi kết
 thúc/lỗi runtime. Lỗi bootstrap được ghi rõ trong `console.log` và `exit-code`.
@@ -142,11 +187,16 @@ không kết luận A* từ một seed hoặc một threat model. Hướng khôn
 
 ```bash
 bash scripts/robustness/bootstrap.sh --bootstrap-only
-.robustness/venv/bin/python -m unittest scripts.robustness.test_assets scripts.robustness.test_runtime -v
+.robustness/venv/bin/python -m unittest scripts.robustness.test_assets scripts.robustness.test_runtime scripts.robustness.test_launcher scripts.robustness.test_bootstrap scripts.robustness.test_storage -v
 .robustness/venv/bin/python -m scripts.robustness.run --self-test --root /tmp/robustness-selftest
 ```
 
 Các kiểm tra này không chạy detector optimizer step. Thí nghiệm đầy đủ chỉ bắt
 đầu qua `bash run_robustness.sh` hoặc module runner không có `--self-test`.
 
-Package verification trước publication: 17 focused tests PASS trong environment mới và checkout sạch; shell syntax/lint PASS; đầy đủ train caches/labels khớp dữ liệu cũ; CPU clean32 mAP 20.089774015%; input-gradient PGD/margin/BPDA và initial output parity PASS. Bootstrap CUDA operation và dependency checks PASS; lần kiểm tra local dùng cache đã xác thực cho Torch sau timeout tải trực tiếp. Full detector training/server experiment: NOT RUN locally.
+Package verification được ghi trong `verification.json`: kiểm thử dữ liệu/runtime/
+launcher/bootstrap/codec, toàn bộ 7.017 input hashes và labels khớp bản cache cũ,
+CPU clean32 mAP 20.089774015%, input-gradient PGD/margin/BPDA và initial output
+parity PASS. Codec được đối chiếu từng bit trên 128 tensor tấn công có sẵn.
+Environment hardlink: 54 package tương thích; shell syntax/lint PASS. Full
+detector training/server experiment: NOT RUN locally.

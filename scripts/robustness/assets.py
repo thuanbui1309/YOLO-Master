@@ -52,7 +52,7 @@ SOURCES = {
 }
 NAMES = ["pedestrian", "people", "bicycle", "car", "van", "truck", "tricycle", "awning-tricycle", "bus", "motor"]
 SIZE = 640
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 def sha256(path: Path) -> str:
@@ -400,60 +400,33 @@ def prepare_split(path: Path, split: str, root: Path, emit, forbidden: list[dict
             height, width = rgb.shape[:2]
             annotation = archive.read(f"VisDrone2019-DET-{split}/annotations/{ident}.txt")
             annotation_hash = hashlib.sha256(annotation).hexdigest()
-            cache_path = directory / f"{ident}.npy"
             row_path = directory / f"{ident}.json"
             gt, excluded, adjustments = annotations(annotation, width, height, split == "val")
-            prep = geometry(width, height)
+            pixels, prep = letterbox(rgb)
             labels = padded_targets(gt, prep)
-            row = None
-            if row_path.exists() and cache_path.exists():
-                try:
-                    previous = json.loads(row_path.read_text())
-                    if (
-                        previous["contract"] == contract
-                        and previous["image_sha256"] == image_hash
-                        and previous["annotation_sha256"] == annotation_hash
-                        and previous["decoded_pixel_sha256"] == pixel_hash
-                        and previous["gt_original"] == gt.tolist()
-                        and previous["target_padded"] == labels.tolist()
-                        and previous["prep"] == prep
-                        and previous["gt_count"] == len(gt)
-                        and previous["excluded_rows"] == excluded
-                        and previous["box_adjustments"] == adjustments
-                        and previous["cache_sha256"] == sha256(cache_path)
-                    ):
-                        cached = np.load(cache_path, allow_pickle=False, mmap_mode="r")
-                        if cached.dtype == np.uint8 and cached.shape == (3, SIZE, SIZE):
-                            row = previous
-                            row["cache"] = str(cache_path.resolve())
-                except (OSError, ValueError, KeyError):
-                    row = None
-            if row is None:
-                cache, prep = letterbox(rgb)
-                temporary = cache_path.with_suffix(".tmp")
-                with temporary.open("wb") as handle:
-                    np.save(handle, cache, allow_pickle=False)
-                    handle.flush()
-                    os.fsync(handle.fileno())
-                temporary.replace(cache_path)
-                row = {
-                    "id": ident,
-                    "cache": str(cache_path.resolve()),
-                    "width": width,
-                    "height": height,
-                    "gt_original": gt.tolist(),
-                    "target_padded": labels.tolist(),
-                    "prep": prep,
-                    "image_sha256": image_hash,
-                    "annotation_sha256": annotation_hash,
-                    "decoded_pixel_sha256": pixel_hash,
-                    "cache_sha256": sha256(cache_path),
-                    "gt_count": len(gt),
-                    "excluded_rows": excluded,
-                    "box_adjustments": adjustments,
-                    "contract": contract,
-                }
-                atomic_json(row_path, row)
+            # Keep the verified source JPEGs in their original ZIP. Decode/resize into
+            # RAM at use time; never duplicate all 7017 images as uncompressed NPY.
+            row = {
+                "id": ident,
+                "image_archive": str(path.resolve()),
+                "image_member": name,
+                "input_sha256": hashlib.sha256(pixels.tobytes()).hexdigest(),
+                "width": width,
+                "height": height,
+                "gt_original": gt.tolist(),
+                "target_padded": labels.tolist(),
+                "prep": prep,
+                "image_sha256": image_hash,
+                "annotation_sha256": annotation_hash,
+                "decoded_pixel_sha256": pixel_hash,
+                "gt_count": len(gt),
+                "excluded_rows": excluded,
+                "box_adjustments": adjustments,
+                "contract": contract,
+            }
+            # Recompute metadata from pinned sources each invocation, repairing a
+            # partial preparation without modifying source archives or old caches.
+            atomic_json(row_path, row)
             rows.append(row)
             edits.extend({"id": ident, **item} for item in row["box_adjustments"])
             seen_ids.add(ident)
@@ -506,6 +479,7 @@ def prepare(root: Path, emit, local_source: Path | None = None) -> dict:
     train_rows, train_summary = prepare_split(sources["train"], "train", root, emit, val_rows)
     result = {
         "schema_version": SCHEMA_VERSION,
+        "image_storage": "pinned JPEG archives; lossless preprocessing on demand in RAM",
         "checkpoint": str(checkpoint),
         "checkpoint_metadata": checkpoint_meta,
         "train_rows": train_rows,

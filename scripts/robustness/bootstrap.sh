@@ -6,19 +6,28 @@ mkdir -p "$runtime/tools" "$runtime/config"
 printf '*\n' > "$runtime/.gitignore"
 export YOLO_CONFIG_DIR="$runtime/config" YOLO_AUTOINSTALL=False MPLBACKEND=Agg PYTHONUNBUFFERED=1
 export CUBLAS_WORKSPACE_CONFIG=:4096:8
-export UV_PYTHON_INSTALL_DIR="$runtime/python" UV_CACHE_DIR="${UV_CACHE_DIR:-$runtime/uv-cache}"
-export UV_LINK_MODE=copy
+export UV_PYTHON_INSTALL_DIR="$runtime/python" UV_CACHE_DIR="$runtime/uv-cache"
+# Cache and environment share wheel files by inode on this filesystem.
+export UV_LINK_MODE=hardlink
 export UV_HTTP_TIMEOUT="${UV_HTTP_TIMEOUT:-600}" UV_HTTP_RETRIES="${UV_HTTP_RETRIES:-5}"
 log() { printf '\033[36;1m[%s]\033[0m %s\n' "$1" "$2"; }
 fail() { printf '\033[31;1m[FAILED]\033[0m %s\n' "$*" >&2; exit 1; }
 [[ $(uname -s) == Linux && $(uname -m) == x86_64 ]] || fail 'Requires Linux x86_64 with an NVIDIA GPU.'
-for command in curl tar sha256sum flock setsid git; do command -v "$command" >/dev/null || fail "Missing prerequisite: $command"; done
+for command in curl tar sha256sum flock setsid git df du awk; do command -v "$command" >/dev/null || fail "Missing prerequisite: $command"; done
 command -v nvidia-smi >/dev/null || fail 'NVIDIA driver/nvidia-smi missing. Ask the server administrator to install the GPU driver.'
 nvidia-smi -L || fail 'NVIDIA driver cannot access a GPU.'
 free_kb=$(df -Pk "$runtime" | awk 'NR==2 {print $4}')
-needed_kb=52428800
-[[ ! -f "$runtime/assets.json" ]] || needed_kb=5242880
-[[ "$free_kb" -ge "$needed_kb" ]] || fail 'Need 50 GiB free for initial setup or 5 GiB for resume.'
+# Reserve the remaining part of a 15 GB total estimate, not another full
+# installation on resume. du counts cache/venv hardlinks only once.
+used_kb=$(du -sk "$runtime" | awk '{print $1}')
+needed_kb=$((14648438 - used_kb))
+[[ "$needed_kb" -ge 1048576 ]] || needed_kb=1048576
+free_gb=$(awk -v k="$free_kb" 'BEGIN {printf "%.2f", k*1024/1000000000}')
+used_gb=$(awk -v k="$used_kb" 'BEGIN {printf "%.2f", k*1024/1000000000}')
+needed_gb=$(awk -v k="$needed_kb" 'BEGIN {printf "%.2f", k*1024/1000000000}')
+log DISK "Used $used_gb GB; free $free_gb GB; remaining reserve $needed_gb GB (15 GB total estimate)."
+log DISK 'Compact mode: shared wheels, ZIP-backed images, lossless attack archives.'
+[[ "$free_kb" -ge "$needed_kb" ]] || fail "Need $needed_gb GB more free space for the remaining setup/run estimate; found $free_gb GB."
 uv="$runtime/tools/uv"
 if [[ ! -x "$uv" ]] || [[ $("$uv" --version) != 'uv 0.9.26'* ]]; then
   log SETUP 'Downloading pinned uv 0.9.26 (no sudo, no shell-profile edits)'

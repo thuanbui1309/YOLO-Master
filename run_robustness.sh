@@ -71,5 +71,7 @@ kill "$tail_pid" 2>/dev/null || true
 wait "$tail_pid" 2>/dev/null || true
 code=1
 [[ ! -f "$runtime/exit-code" ]] || code=$(cat "$runtime/exit-code")
-printf '\033[36;1m[FINISHED]\033[0m exit=%s | report: %s/report.html | bundle: %s/results-bundle.tar.gz\n' "$code" "$runtime" "$runtime"
+printf '\033[36;1m[FINISHED]\033[0m exit=%s\n' "$code"
+[[ ! -f "$runtime/report.html" ]] || printf '[REPORT] %s/report.html\n' "$runtime"
+[[ ! -f "$runtime/results-bundle.tar.gz" ]] || printf '[BUNDLE] %s/results-bundle.tar.gz\n' "$runtime"
 exit "$code"
