@@ -1,0 +1,163 @@
+{
+  "status": "PASS_PACKAGE_CHECKS",
+  "date": "2026-11-26",
+  "unit_tests": 17,
+  "clean_checkout_tests": 17,
+  "detector_optimizer_steps_run_locally": 0,
+  "full_server_experiment": "NOT_RUN",
+  "bootstrap": "PASS isolated Python3.11.14, 54 hash-pinned packages, dependency check and CUDA operation; reused verified Torch cache after network timeout",
+  "launcher": "PASS detach, reconnect, duplicate prevention, process-group stop, lock release, restart",
+  "assets": {
+    "full_prepare": "PASS",
+    "train_summary": {
+      "images": 6469,
+      "objects": 343166,
+      "skipped": [
+        {
+          "id": "0000239_06950_d_0000018",
+          "reason": "duplicate_training_image"
+        },
+        {
+          "id": "9999950_00000_d_10000080",
+          "reason": "duplicate_training_image"
+        }
+      ],
+      "box_adjustments": [
+        {
+          "id": "9999985_00000_d_0000020",
+          "line": 12,
+          "values": [
+            611,
+            158,
+            4,
+            0,
+            1,
+            4,
+            0,
+            0
+          ],
+          "action": "exclude_zero_area_after_clip"
+        }
+      ],
+      "overlap_checks": [
+        "id",
+        "byte_sha256",
+        "decoded_RGB_sha256"
+      ]
+    },
+    "val_summary": {
+      "images": 548,
+      "objects": 38759,
+      "skipped": [],
+      "box_adjustments": [],
+      "overlap_checks": [
+        "id",
+        "byte_sha256",
+        "decoded_RGB_sha256"
+      ]
+    },
+    "train_cache_exact": 6469,
+    "train_targets_exact": 6469,
+    "validation_gt_exact": 548,
+    "validation_cache_samples_exact": 55,
+    "cache_resume_all_validation": 548,
+    "cache_metadata_and_pixels_repair": 2,
+    "checkpoint_canonical_state_sha256": "2d64714bd3caa94b3e4224a24b4d942d9a2df107e7b650edab60900f1e020e18",
+    "unit_tests": 10,
+    "training_run": false,
+    "device": "CPU"
+  },
+  "real_checkpoint_cpu_integration": {
+    "status": "PASS",
+    "local_training": false,
+    "cpu_clean32_map_percent": 20.089774015082373,
+    "native_pgd": {
+      "objective": "combined",
+      "bpda": false,
+      "best_j": 4.407427787780762,
+      "selected": [
+        0,
+        2
+      ],
+      "constraints": {
+        "linf": 0.00784313725490196,
+        "padding_exact": true
+      },
+      "trajectory": [
+        [
+          0,
+          0,
+          2.054842948913574,
+          2.054842948913574
+        ],
+        [
+          0,
+          1,
+          2.846794605255127,
+          2.846794605255127
+        ],
+        [
+          0,
+          2,
+          4.407427787780762,
+          4.407427787780762
+        ]
+      ]
+    },
+    "candidate_margin_pgd": {
+      "objective": "margin",
+      "bpda": false,
+      "best_j": 2.794464111328125,
+      "selected": [
+        0,
+        1
+      ],
+      "constraints": {
+        "linf": 0.00784313725490196,
+        "padding_exact": true
+      },
+      "trajectory": [
+        [
+          0,
+          0,
+          1.5494141578674316,
+          1.5494141578674316
+        ],
+        [
+          0,
+          1,
+          2.794464111328125,
+          2.794464111328125
+        ]
+      ]
+    },
+    "candidate_bpda": {
+      "objective": "combined",
+      "bpda": true,
+      "best_j": 2.846794605255127,
+      "selected": [
+        0,
+        1
+      ],
+      "constraints": {
+        "linf": 0.00784313725490196,
+        "padding_exact": true
+      },
+      "trajectory": [
+        [
+          0,
+          0,
+          2.054842948913574,
+          2.054842948913574
+        ],
+        [
+          0,
+          1,
+          2.846794605255127,
+          2.846794605255127
+        ]
+      ]
+    },
+    "initial_output_exact": true
+  }
+}
